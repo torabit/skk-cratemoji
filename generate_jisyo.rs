@@ -64,7 +64,11 @@ fn main() -> Result<()> {
         let annotations = fetch_cldr_annotations(lang)?;
         for (emoji_char, annotation) in &annotations {
             for keyword in &annotation.default {
-                let key = to_skk_key(&katakana_to_hiragana(keyword));
+                let converted = katakana_to_hiragana(keyword);
+                if !is_inputtable_as_skk_key(&converted) {
+                    continue;
+                }
+                let key = to_skk_key(&converted);
                 push_unique(dict.entry(key).or_default(), emoji_char);
             }
         }
@@ -111,6 +115,13 @@ fn katakana_to_hiragana(s: &str) -> String {
             _ => c,
         })
         .collect()
+}
+
+fn is_inputtable_as_skk_key(s: &str) -> bool {
+    s.chars().all(|c| {
+        c.is_ascii()
+            || matches!(c, '\u{3041}'..='\u{3096}' | '\u{3099}'..='\u{309C}')
+    })
 }
 
 fn push_unique(vec: &mut Vec<String>, value: &str) {
