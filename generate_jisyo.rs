@@ -3,20 +3,77 @@
 [dependencies]
 emojis = "0.6"
 anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ureq = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 ---
 
 //! SKK emoji dictionary generator.
 //!
 //! Usage:
-//!   ./skk-emoji-gen.rs > SKK-JISYO.emoji.utf8
-//!
-//! Keys are derived from Unicode CLDR names (e.g. "grinning face" → `grinning_face`).
+//!   ./generate_jisyo.rs                      # English only
+//!   ./generate_jisyo.rs --lang ja            # + Japanese
+//!   ./generate_jisyo.rs --lang ja --lang ko  # + Japanese + Korean
 
+use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use clap::Parser;
+use serde::Deserialize;
+
+#[derive(Parser)]
+#[command(about = "Generate SKK emoji dictionary from Unicode CLDR data")]
+struct Args {
+    /// Additional language codes for CLDR annotations (e.g., --lang ja --lang ko)
+    #[arg(long, value_name = "LANG")]
+    lang: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct CldrRoot {
+    annotations: CldrWrapper,
+}
+
+#[derive(Deserialize)]
+struct CldrWrapper {
+    annotations: BTreeMap<String, EmojiAnnotation>,
+}
+
+#[derive(Deserialize)]
+struct EmojiAnnotation {
+    #[serde(default)]
+    default: Vec<String>,
+}
 
 fn main() -> Result<()> {
+    let args = Args::parse();
+
+    // key → ordered unique emoji list
+    let mut dict: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+    // English entries from emojis crate (Unicode CLDR English)
+    for emoji in emojis::iter() {
+        let key = to_skk_key(emoji.name());
+        push_unique(dict.entry(key).or_default(), emoji.as_str());
+    }
+
+    // Language-specific entries from CLDR annotations
+    for lang in &args.lang {
+        let annotations = fetch_cldr_annotations(lang)?;
+        for (emoji_char, annotation) in &annotations {
+            for keyword in &annotation.default {
+                let converted = katakana_to_hiragana(keyword);
+                if !is_inputtable_as_skk_key(&converted) {
+                    continue;
+                }
+                let key = to_skk_key(&converted);
+                push_unique(dict.entry(key).or_default(), emoji_char);
+            }
+        }
+    }
+
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
 
@@ -26,19 +83,49 @@ fn main() -> Result<()> {
     writeln!(out, ";; okuri-ari entries.")?;
     writeln!(out, ";; okuri-nasi entries.")?;
 
-    let mut entries: Vec<(String, &str)> = emojis::iter()
-        .map(|e| (to_skk_key(e.name()), e.as_str()))
-        .collect();
-
-    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-
-    for (key, emoji) in &entries {
-        writeln!(out, "{key} /{emoji}/")?;
+    for (key, emojis) in &dict {
+        writeln!(out, "{key} /{}/", emojis.join("/"))?;
     }
 
     Ok(())
 }
 
+fn fetch_cldr_annotations(lang: &str) -> Result<BTreeMap<String, EmojiAnnotation>> {
+    let url = format!(
+        "https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-annotations-full/annotations/{lang}/annotations.json"
+    );
+    let body = ureq::get(&url)
+        .call()
+        .with_context(|| format!("failed to fetch CLDR annotations for '{lang}'"))?
+        .into_string()
+        .with_context(|| format!("failed to read CLDR response body for '{lang}'"))?;
+    let root: CldrRoot = serde_json::from_str(&body)
+        .with_context(|| format!("failed to parse CLDR annotations for '{lang}'"))?;
+    Ok(root.annotations.annotations)
+}
+
 fn to_skk_key(name: &str) -> String {
     name.to_lowercase().replace([' ', '-'], "_")
+}
+
+fn katakana_to_hiragana(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{30A1}'..='\u{30F6}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
+fn is_inputtable_as_skk_key(s: &str) -> bool {
+    s.chars().all(|c| {
+        c.is_ascii()
+            || matches!(c, '\u{3041}'..='\u{3096}' | '\u{3099}'..='\u{309C}')
+    })
+}
+
+fn push_unique(vec: &mut Vec<String>, value: &str) {
+    if !vec.iter().any(|e| e == value) {
+        vec.push(value.to_string());
+    }
 }
