@@ -79,13 +79,18 @@ fn main() -> Result<()> {
                 if !is_inputtable_as_skk_key(&converted) {
                     continue;
                 }
+                // CLDR annotations also cover non-emoji symbols (e.g.
+                // "oblique" → "/", "semicolon" → ";"). Those are not emoji and
+                // some are SKK delimiters that corrupt the dictionary, so skip
+                // anything the crate does not recognize as an emoji.
+                let Some(emoji) = emojis::get(emoji_char) else {
+                    continue;
+                };
+                // CLDR uses minimally-qualified code points (e.g. keycap "3"
+                // lacks U+FE0F and renders as a bare digit); the crate gives
+                // the fully-qualified form that displays correctly.
                 let key = to_skk_key(&converted);
-                // CLDR keys emoji by their minimally-qualified code points
-                // (e.g. keycap "3" lacks U+FE0F), which renders as a bare
-                // digit. Normalize to the crate's fully-qualified form so the
-                // candidate displays as the intended emoji.
-                let canonical = emojis::get(emoji_char).map_or(emoji_char.as_str(), |e| e.as_str());
-                push_unique(dict.entry(key).or_default(), canonical);
+                push_unique(dict.entry(key).or_default(), emoji.as_str());
             }
         }
     }
