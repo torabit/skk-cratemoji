@@ -80,7 +80,12 @@ fn main() -> Result<()> {
                     continue;
                 }
                 let key = to_skk_key(&converted);
-                push_unique(dict.entry(key).or_default(), emoji_char);
+                // CLDR keys emoji by their minimally-qualified code points
+                // (e.g. keycap "3" lacks U+FE0F), which renders as a bare
+                // digit. Normalize to the crate's fully-qualified form so the
+                // candidate displays as the intended emoji.
+                let canonical = emojis::get(emoji_char).map_or(emoji_char.as_str(), |e| e.as_str());
+                push_unique(dict.entry(key).or_default(), canonical);
             }
         }
     }
