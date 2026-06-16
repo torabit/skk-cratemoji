@@ -44,7 +44,7 @@ curl -O https://raw.githubusercontent.com/torabit/skk-cratemoji/main/SKK-JISYO.e
 
 ### 英語（デフォルト）
 
-キー名は [Unicode CLDR](https://cldr.unicode.org/) の英語名をスネークケースに変換したものです。
+キー名は [Unicode CLDR](https://cldr.unicode.org/) の英語名をスネークケースに変換したものに加え、CLDR アノテーションのキーワード（`three` など）も含まれます。
 
 | 入力 | 変換結果 |
 |------|---------|
@@ -52,6 +52,10 @@ curl -O https://raw.githubusercontent.com/torabit/skk-cratemoji/main/SKK-JISYO.e
 | `grinning_face_with_big_eyes` | 😃 |
 | `sparkling_heart` | 💖 |
 | `thumbs_up` | 👍 |
+| `three` | 3⃣ ³ 👌 🕒 🕞 🤟 |
+
+> [!NOTE]
+> CLDR アノテーションの取得にはネットワーク接続が必要です。オフライン実行時は正式名のみで生成されます（`three` などのキーワードは含まれません）。
 
 ### 日本語（`--lang ja` で生成した場合）
 
