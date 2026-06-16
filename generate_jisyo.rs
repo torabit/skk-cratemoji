@@ -53,23 +53,44 @@ fn main() -> Result<()> {
     // key → ordered unique emoji list
     let mut dict: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
-    // English entries from emojis crate (Unicode CLDR English)
+    // English canonical names from emojis crate (offline base, e.g. keycap:_3)
     for emoji in emojis::iter() {
         let key = to_skk_key(emoji.name());
         push_unique(dict.entry(key).or_default(), emoji.as_str());
     }
 
-    // Language-specific entries from CLDR annotations
-    for lang in &args.lang {
-        let annotations = fetch_cldr_annotations(lang)?;
+    // CLDR keyword entries: English is always included so word-spelled keys
+    // (e.g. "three") work; user-requested languages are appended.
+    for lang in &languages_to_fetch(&args.lang) {
+        // The implicit English fetch is best-effort: a network/parse failure
+        // degrades to canonical names only instead of aborting the whole run.
+        // Explicitly requested languages still fail hard.
+        let annotations = match fetch_cldr_annotations(lang) {
+            Ok(annotations) => annotations,
+            Err(err) if lang == "en" => {
+                eprintln!("warning: skipping English CLDR keywords: {err:#}");
+                continue;
+            }
+            Err(err) => return Err(err),
+        };
         for (emoji_char, annotation) in &annotations {
             for keyword in &annotation.default {
                 let converted = katakana_to_hiragana(keyword);
                 if !is_inputtable_as_skk_key(&converted) {
                     continue;
                 }
+                // CLDR annotations also cover non-emoji symbols (e.g.
+                // "oblique" → "/", "semicolon" → ";"). Those are not emoji and
+                // some are SKK delimiters that corrupt the dictionary, so skip
+                // anything the crate does not recognize as an emoji.
+                let Some(emoji) = emojis::get(emoji_char) else {
+                    continue;
+                };
+                // CLDR uses minimally-qualified code points (e.g. keycap "3"
+                // lacks U+FE0F and renders as a bare digit); the crate gives
+                // the fully-qualified form that displays correctly.
                 let key = to_skk_key(&converted);
-                push_unique(dict.entry(key).or_default(), emoji_char);
+                push_unique(dict.entry(key).or_default(), emoji.as_str());
             }
         }
     }
@@ -88,6 +109,18 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// English first (always), then user-requested languages, de-duplicated so
+/// `--lang en` does not trigger a second fetch.
+fn languages_to_fetch(requested: &[String]) -> Vec<String> {
+    let mut langs = vec!["en".to_string()];
+    for lang in requested {
+        if !langs.contains(lang) {
+            langs.push(lang.clone());
+        }
+    }
+    langs
 }
 
 fn fetch_cldr_annotations(lang: &str) -> Result<BTreeMap<String, EmojiAnnotation>> {
