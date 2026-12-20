@@ -51,8 +51,8 @@ curl -O https://raw.githubusercontent.com/torabit/skk-cratemoji/main/SKK-JISYO.e
 | `grinning_face` | 😀 |
 | `grinning_face_with_big_eyes` | 😃 |
 | `sparkling_heart` | 💖 |
-| `thumbs_up` | 👍 |
-| `three` | 3️⃣ 👌 🕒 🕞 🤟 |
+| `thumbs_up` | 👍🏿 |
+| `three` | 3️⃣ 👌🏿 🕒 🕞 🤟🏿 |
 
 > [!NOTE]
 > CLDR アノテーションの取得にはネットワーク接続が必要です。オフライン実行時は正式名のみで生成されます（`three` などのキーワードは含まれません）。

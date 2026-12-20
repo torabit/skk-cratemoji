@@ -21,6 +21,7 @@ use std::io::{self, BufWriter, Write};
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use emojis::{Emoji, SkinTone};
 use serde::Deserialize;
 
 #[derive(Parser)]
@@ -56,7 +57,7 @@ fn main() -> Result<()> {
     // English canonical names from emojis crate (offline base, e.g. keycap:_3)
     for emoji in emojis::iter() {
         let key = to_skk_key(emoji.name());
-        push_unique(dict.entry(key).or_default(), emoji.as_str());
+        push_unique(dict.entry(key).or_default(), with_dark_skin(emoji).as_str());
     }
 
     // CLDR keyword entries: English is always included so word-spelled keys
@@ -90,7 +91,7 @@ fn main() -> Result<()> {
                 // lacks U+FE0F and renders as a bare digit); the crate gives
                 // the fully-qualified form that displays correctly.
                 let key = to_skk_key(&converted);
-                push_unique(dict.entry(key).or_default(), emoji.as_str());
+                push_unique(dict.entry(key).or_default(), with_dark_skin(emoji).as_str());
             }
         }
     }
@@ -135,6 +136,12 @@ fn fetch_cldr_annotations(lang: &str) -> Result<BTreeMap<String, EmojiAnnotation
     let root: CldrRoot = serde_json::from_str(&body)
         .with_context(|| format!("failed to parse CLDR annotations for '{lang}'"))?;
     Ok(root.annotations.annotations)
+}
+
+/// Skin-tone-capable emoji are emitted in the darkest tone (U+1F3FF) instead
+/// of the default yellow; emoji without skin tone variants pass through.
+fn with_dark_skin(emoji: &'static Emoji) -> &'static Emoji {
+    emoji.with_skin_tone(SkinTone::Dark).unwrap_or(emoji)
 }
 
 fn to_skk_key(name: &str) -> String {
